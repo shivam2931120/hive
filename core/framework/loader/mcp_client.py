@@ -246,6 +246,14 @@ class MCPClient:
             # Wait for connection to be ready
             connection_ready.wait(timeout=10)
             if not connection_ready.is_set():
+                try:
+                    self.disconnect()
+                except Exception as cleanup_error:
+                    logger.warning(
+                        "Failed to cleanup timed-out MCP stdio connection for '%s': %s",
+                        self.config.name,
+                        cleanup_error,
+                    )
                 raise RuntimeError(
                     "Timed out waiting for MCP stdio connection to initialize "
                     f"(command={self.config.command}, args={self.config.args})"
