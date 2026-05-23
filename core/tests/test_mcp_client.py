@@ -289,6 +289,9 @@ def test_connect_stdio_times_out_when_not_ready(monkeypatch):
             return self._set if self._idx == 1 else False
 
     class FakeLoop:
+        def is_running(self):
+            return False
+
         def create_task(self, coro):
             # Avoid "coroutine was never awaited" warnings.
             coro.close()
@@ -328,5 +331,11 @@ def test_connect_stdio_times_out_when_not_ready(monkeypatch):
 
     client = MCPClient(MCPServerConfig(name="demo", transport="stdio", command="dummy"))
 
-    with pytest.raises(RuntimeError, match="Timed out waiting for MCP stdio connection"):
+    with pytest.raises(
+        RuntimeError,
+        match=r"Timed out waiting for MCP stdio connection.*command=dummy.*args=\[\]",
+    ):
         client.connect()
+
+    assert client._loop is None  # noqa: SLF001 - direct unit test
+    assert client._loop_thread is None  # noqa: SLF001 - direct unit test
