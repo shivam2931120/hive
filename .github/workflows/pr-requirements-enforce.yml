@@ -29,10 +29,36 @@ jobs:
               const labels = pr.labels.map(l => l.name);
               if (!labels.includes("pr-requirements-warning")) continue;
               const gracePeriod = 24 * 60 * 60 * 1000;
-              const lastUpdated = new Date(pr.created_at);
+              const warningEvents = await github.paginate(github.rest.issues.listEvents, {
+                owner,
+                repo,
+                issue_number: pr.number,
+                per_page: 100
+              });
+              const warningLabelEvents = warningEvents.filter(event =>
+                event.event === "labeled" && event.label?.name === "pr-requirements-warning"
+              );
+              const latestWarningEvent = warningLabelEvents[warningLabelEvents.length - 1];
+
+              let warnedAt = latestWarningEvent ? new Date(latestWarningEvent.created_at) : null;
+              if (!warnedAt) {
+                const comments = await github.paginate(github.rest.issues.listComments, {
+                  owner,
+                  repo,
+                  issue_number: pr.number,
+                  per_page: 100
+                });
+                const warningComments = comments.filter(comment =>
+                  comment.user.type === "Bot" && comment.body.includes("PR Requirements Warning")
+                );
+                const latestWarningComment = warningComments[warningComments.length - 1];
+                warnedAt = latestWarningComment ? new Date(latestWarningComment.created_at) : null;
+              }
+
+              const lastUpdated = warnedAt || new Date(pr.updated_at || pr.created_at);
               const now = new Date();
               if (now - lastUpdated < gracePeriod) {
-                console.log(`Skipping PR #${pr.number} — still within grace period`);
+                console.log(`Skipping PR #${pr.number} — still within warning grace period`);
                 continue;
               }
               const prNumber = pr.number;
