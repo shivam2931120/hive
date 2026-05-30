@@ -33,6 +33,7 @@ jobs:
             const prBody = pr.body || '';
             const prTitle = pr.title || '';
             const prAuthor = pr.user.login;
+            const prLabels = (pr.labels || []).map(l => l.name);
             const headSha = pr.head.sha;
 
             // Create a check run in progress
@@ -44,6 +45,35 @@ jobs:
               status: 'in_progress',
               started_at: new Date().toISOString(),
             });
+
+            // Keep /check aligned with the automatic PR requirements workflow.
+            const isMicroFix = prLabels.includes('micro-fix') || /micro-fix/i.test(prTitle);
+            const isDocumentation = prLabels.includes('documentation') || /\bdocs?\b/i.test(prTitle);
+            if (isMicroFix || isDocumentation) {
+              const reason = isMicroFix ? 'micro-fix' : 'documentation';
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: prNumber,
+                body: `✅ PR requirements skipped for ${reason} PR.`,
+              });
+
+              await github.rest.checks.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                check_run_id: checkRun.id,
+                status: 'completed',
+                conclusion: 'success',
+                completed_at: new Date().toISOString(),
+                output: {
+                  title: 'Requirements skipped',
+                  summary: `PR qualifies for the ${reason} exemption.`,
+                },
+              });
+
+              console.log(`PR #${prNumber} is a ${reason}, skipping issue requirement.`);
+              return;
+            }
 
             // Extract issue numbers
             const issuePattern = /(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)?\s*#(\d+)/gi;
